@@ -1,6 +1,6 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: GPL-3.0-or-later
 // SigmaOS - Log Manager
-// Log management inspired by Arch (journalctl), Debian (rsyslog), and CachyOS
+// Log management SigmaOS-native component
 
 extern crate alloc;
 
