@@ -1,26 +1,35 @@
 // SigmaOS Kernel Dmesg Ring Buffer & Syslog Logging Subsystem
 // Reference: Linux kernel/printk/printk.c, /dev/kmsg, dmesg(1)
 
-
 extern crate alloc;
 use alloc::collections::VecDeque;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+/// Kernel log severity levels, matching the syslog priority values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum KernelLogLevel {
-    Emerg = 0,   // System is unusable
-    Alert = 1,   // Action must be taken immediately
-    Crit = 2,    // Critical conditions
-    Err = 3,     // Error conditions
-    Warning = 4, // Warning conditions
-    Notice = 5,  // Normal but significant condition
-    Info = 6,    // Informational
-    Debug = 7,   // Debug-level messages
+    /// System is unusable.
+    Emerg = 0,
+    /// Action must be taken immediately.
+    Alert = 1,
+    /// Critical conditions.
+    Crit = 2,
+    /// Error conditions.
+    Err = 3,
+    /// Warning conditions.
+    Warning = 4,
+    /// Normal but significant condition.
+    Notice = 5,
+    /// Informational message.
+    Info = 6,
+    /// Debug-level message.
+    Debug = 7,
 }
 
 impl KernelLogLevel {
+    /// Return the `<N>` priority prefix used in kernel log lines.
     pub fn prefix(&self) -> &'static str {
         match self {
             Self::Emerg => "<0>",
@@ -38,10 +47,15 @@ impl KernelLogLevel {
 /// Structured Kernel Log Record
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KernelLogRecord {
+    /// Monotonically increasing sequence number.
     pub seqnum: u64,
+    /// Timestamp in nanoseconds since boot.
     pub timestamp_ns: u64,
+    /// Severity level of the record.
     pub level: KernelLogLevel,
+    /// Syslog facility code that produced the record.
     pub facility: u8,
+    /// Log message text.
     pub message: String,
 }
 
@@ -54,6 +68,7 @@ pub struct DmesgRingBuffer {
 }
 
 impl DmesgRingBuffer {
+    /// Create a ring buffer holding at most `capacity` records.
     pub fn new(capacity: usize) -> Self {
         Self {
             capacity,
@@ -108,10 +123,27 @@ impl DmesgRingBuffer {
         )
     }
 
+    /// Minimum severity level echoed to the kernel console.
+    pub fn console_level(&self) -> KernelLogLevel {
+        self.min_console_level
+    }
+
+    /// Set the minimum severity level echoed to the kernel console.
+    pub fn set_console_level(&mut self, level: KernelLogLevel) {
+        self.min_console_level = level;
+    }
+
+    /// Whether a message at `level` would be visible on the console.
+    pub fn is_console_visible(&self, level: KernelLogLevel) -> bool {
+        level >= self.min_console_level
+    }
+
+    /// Drop all retained records.
     pub fn clear(&mut self) {
         self.buffer.clear();
     }
 
+    /// Return the number of retained records.
     pub fn count(&self) -> usize {
         self.buffer.len()
     }

@@ -8,17 +8,26 @@ use std::vec::Vec;
 /// Log levels
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogLevel {
-    Emergency, // 0
-    Alert,     // 1
-    Critical,  // 2
-    Error,     // 3
-    Warning,   // 4
-    Notice,    // 5
-    Info,      // 6
-    Debug,     // 7
+    /// System is unusable.
+    Emergency,
+    /// Action must be taken immediately.
+    Alert,
+    /// Critical conditions.
+    Critical,
+    /// Error conditions.
+    Error,
+    /// Warning conditions.
+    Warning,
+    /// Normal but significant condition.
+    Notice,
+    /// Informational message.
+    Info,
+    /// Debug-level message.
+    Debug,
 }
 
 impl LogLevel {
+    /// Convert a syslog priority value (0-7) to a `LogLevel`.
     pub fn from_u8(level: u8) -> Option<Self> {
         match level {
             0 => Some(LogLevel::Emergency),
@@ -33,6 +42,8 @@ impl LogLevel {
         }
     }
 
+    /// Return the syslog priority value (0-7) for this level.
+    /// Return the syslog facility value (0-23) for this facility.
     pub fn to_u8(&self) -> u8 {
         match self {
             LogLevel::Emergency => 0,
@@ -46,6 +57,7 @@ impl LogLevel {
         }
     }
 
+    /// Return the uppercase name of this level.
     pub fn to_string(&self) -> &'static str {
         match self {
             LogLevel::Emergency => "EMERGENCY",
@@ -63,33 +75,58 @@ impl LogLevel {
 /// Log facility
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogFacility {
-    Kernel,   // 0
-    User,     // 1
-    Mail,     // 2
-    Daemon,   // 3
-    Auth,     // 4
-    Syslog,   // 5
-    Lpr,      // 6
-    News,     // 7
-    Uucp,     // 8
-    Cron,     // 9
-    AuthPriv, // 10
-    Ftp,      // 11
-    Ntp,      // 12
-    LogAudit, // 13
-    LogAlert, // 14
-    Clock,    // 15
-    Local0,   // 16
-    Local1,   // 17
-    Local2,   // 18
-    Local3,   // 19
-    Local4,   // 20
-    Local5,   // 21
-    Local6,   // 22
-    Local7,   // 23
+    /// Kernel messages.
+    Kernel,
+    /// User-level messages.
+    User,
+    /// Mail subsystem.
+    Mail,
+    /// System daemons.
+    Daemon,
+    /// Authentication/authorization messages.
+    Auth,
+    /// Syslog daemon's own messages.
+    Syslog,
+    /// Line printer subsystem.
+    Lpr,
+    /// Network news subsystem.
+    News,
+    /// UUCP subsystem.
+    Uucp,
+    /// Clock daemon.
+    Cron,
+    /// Private authentication messages.
+    AuthPriv,
+    /// FTP daemon.
+    Ftp,
+    /// NTP daemon.
+    Ntp,
+    /// Audit subsystem.
+    LogAudit,
+    /// Alert subsystem.
+    LogAlert,
+    /// Clock daemon messages.
+    Clock,
+    /// Locally used facility 0.
+    Local0,
+    /// Locally used facility 1.
+    Local1,
+    /// Locally used facility 2.
+    Local2,
+    /// Locally used facility 3.
+    Local3,
+    /// Locally used facility 4.
+    Local4,
+    /// Locally used facility 5.
+    Local5,
+    /// Locally used facility 6.
+    Local6,
+    /// Locally used facility 7.
+    Local7,
 }
 
 impl LogFacility {
+    /// Convert a syslog facility value (0-23) to a `LogFacility`.
     pub fn from_u8(facility: u8) -> Option<Self> {
         match facility {
             0 => Some(LogFacility::Kernel),
@@ -120,6 +157,7 @@ impl LogFacility {
         }
     }
 
+    /// Return the syslog facility value (0-23) for this facility.
     pub fn to_u8(&self) -> u8 {
         match self {
             LogFacility::Kernel => 0,
@@ -153,26 +191,40 @@ impl LogFacility {
 /// Log entry
 #[derive(Debug, Clone)]
 pub struct LogEntry {
+    /// RFC 3339-style timestamp of the entry.
     pub timestamp: String,
+    /// Facility that produced the entry.
     pub facility: LogFacility,
+    /// Severity level of the entry.
     pub level: LogLevel,
+    /// Name of the process that emitted the entry.
     pub process: String,
+    /// Process ID of the emitter.
     pub pid: u32,
+    /// Log message text.
     pub message: String,
+    /// Hostname recorded in the entry.
     pub hostname: String,
 }
 
 /// Syslog manager
 pub struct SyslogManager {
+    /// Minimum severity level accepted for logging.
     pub log_level: LogLevel,
+    /// Default facility for emitted entries.
     pub log_facility: LogFacility,
+    /// Path of the primary log file.
     pub log_file: String,
+    /// Retained log entries, oldest first.
     pub log_entries: Vec<LogEntry>,
+    /// Routing rules mapping facilities/levels to actions.
     pub log_rules: Vec<LogRule>,
+    /// Maximum number of retained entries.
     pub max_entries: usize,
 }
 
 impl SyslogManager {
+    /// Create a manager writing to `log_file` with default settings.
     pub fn new(log_file: &str) -> Self {
         Self {
             log_level: LogLevel::Info,
@@ -314,25 +366,35 @@ impl SyslogManager {
 /// Log rule
 #[derive(Debug, Clone)]
 pub struct LogRule {
+    /// Facility this rule applies to.
     pub facility: LogFacility,
+    /// Minimum severity this rule applies to.
     pub level: LogLevel,
+    /// Action taken for matching entries.
     pub action: LogAction,
 }
 
 /// Log action
 #[derive(Debug, Clone)]
 pub enum LogAction {
+    /// Append matching entries to the given file path.
     File(String),
+    /// Echo matching entries to the console.
     Console,
+    /// Forward matching entries to the given remote host.
     Remote(String),
+    /// Drop matching entries.
     Discard,
 }
 
 /// Syslog errors
 #[derive(Debug)]
 pub enum SyslogError {
+    /// Failure reading or writing a log file.
     LogFileError(String),
+    /// Invalid manager configuration.
     ConfigurationError(String),
+    /// Failure during log rotation.
     RotationError(String),
 }
 
