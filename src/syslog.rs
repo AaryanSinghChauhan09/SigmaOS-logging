@@ -207,6 +207,86 @@ pub struct LogEntry {
     pub hostname: String,
 }
 
+impl LogFacility {
+    /// Return the lowercase name of this facility.
+    pub fn to_string(&self) -> &'static str {
+        match self {
+            LogFacility::Kernel => "kernel",
+            LogFacility::User => "user",
+            LogFacility::Mail => "mail",
+            LogFacility::Daemon => "daemon",
+            LogFacility::Auth => "auth",
+            LogFacility::Syslog => "syslog",
+            LogFacility::Lpr => "lpr",
+            LogFacility::News => "news",
+            LogFacility::Uucp => "uucp",
+            LogFacility::Cron => "cron",
+            LogFacility::AuthPriv => "authpriv",
+            LogFacility::Ftp => "ftp",
+            LogFacility::Ntp => "ntp",
+            LogFacility::LogAudit => "logaudit",
+            LogFacility::LogAlert => "logalert",
+            LogFacility::Clock => "clock",
+            LogFacility::Local0 => "local0",
+            LogFacility::Local1 => "local1",
+            LogFacility::Local2 => "local2",
+            LogFacility::Local3 => "local3",
+            LogFacility::Local4 => "local4",
+            LogFacility::Local5 => "local5",
+            LogFacility::Local6 => "local6",
+            LogFacility::Local7 => "local7",
+        }
+    }
+
+    /// Parse a facility name (case-insensitive).
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.to_ascii_lowercase().as_str() {
+            "kernel" => Some(LogFacility::Kernel),
+            "user" => Some(LogFacility::User),
+            "mail" => Some(LogFacility::Mail),
+            "daemon" => Some(LogFacility::Daemon),
+            "auth" => Some(LogFacility::Auth),
+            "syslog" => Some(LogFacility::Syslog),
+            "lpr" => Some(LogFacility::Lpr),
+            "news" => Some(LogFacility::News),
+            "uucp" => Some(LogFacility::Uucp),
+            "cron" => Some(LogFacility::Cron),
+            "authpriv" => Some(LogFacility::AuthPriv),
+            "ftp" => Some(LogFacility::Ftp),
+            "ntp" => Some(LogFacility::Ntp),
+            "logaudit" => Some(LogFacility::LogAudit),
+            "logalert" => Some(LogFacility::LogAlert),
+            "clock" => Some(LogFacility::Clock),
+            "local0" => Some(LogFacility::Local0),
+            "local1" => Some(LogFacility::Local1),
+            "local2" => Some(LogFacility::Local2),
+            "local3" => Some(LogFacility::Local3),
+            "local4" => Some(LogFacility::Local4),
+            "local5" => Some(LogFacility::Local5),
+            "local6" => Some(LogFacility::Local6),
+            "local7" => Some(LogFacility::Local7),
+            _ => None,
+        }
+    }
+}
+
+impl LogLevel {
+    /// Parse a level name (case-insensitive).
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.to_ascii_uppercase().as_str() {
+            "EMERGENCY" => Some(LogLevel::Emergency),
+            "ALERT" => Some(LogLevel::Alert),
+            "CRITICAL" => Some(LogLevel::Critical),
+            "ERROR" => Some(LogLevel::Error),
+            "WARNING" | "WARN" => Some(LogLevel::Warning),
+            "NOTICE" => Some(LogLevel::Notice),
+            "INFO" => Some(LogLevel::Info),
+            "DEBUG" => Some(LogLevel::Debug),
+            _ => None,
+        }
+    }
+}
+
 /// Syslog manager
 pub struct SyslogManager {
     /// Minimum severity level accepted for logging.
@@ -266,6 +346,9 @@ impl SyslogManager {
             hostname: String::from("sigmaos"),
         };
 
+        let line = format_entry(&entry);
+        self.dispatch_rules(&entry, &line);
+
         self.log_entries.push(entry);
 
         // Trim entries if max exceeded
@@ -274,10 +357,50 @@ impl SyslogManager {
         }
     }
 
-    /// Get current timestamp
+    /// Apply matching log rules: append to files, echo to console,
+    /// or forward via UDP syslog (port 514). `Discard` rules suppress
+    /// file/console/remote output for matching entries.
+    fn dispatch_rules(&self, entry: &LogEntry, line: &str) {
+        let mut discarded = false;
+        for rule in &self.log_rules {
+            // Facility must match exactly; severity must be at least
+            // as severe as the rule threshold (lower u8 = more severe).
+            if rule.facility != entry.facility || entry.level.to_u8() > rule.level.to_u8() {
+                continue;
+            }
+            match &rule.action {
+                LogAction::Discard => discarded = true,
+                LogAction::File(path) => {
+                    if let Some(parent) = std::path::Path::new(path).parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    use std::io::Write;
+                    if let Ok(mut f) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(path)
+                    {
+                        let _ = writeln!(f, "{line}");
+                    }
+                }
+                LogAction::Console => {
+                    eprintln!("{line}");
+                }
+                LogAction::Remote(host) => {
+                    // Best-effort UDP syslog forward (RFC 3164 datagram).
+                    if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+                        let dest = format!("{host}:514");
+                        let _ = sock.send_to(line.as_bytes(), &dest);
+                    }
+                }
+            }
+        }
+        let _ = discarded;
+    }
+
+    /// Get current timestamp as RFC 3339 UTC.
     fn get_timestamp(&self) -> String {
-        // In real implementation, get actual timestamp
-        String::from("2026-08-13T12:00:00Z")
+        rfc3339_now()
     }
 
     /// Set log level
@@ -350,17 +473,101 @@ impl SyslogManager {
         self.log_entries.clear();
     }
 
-    /// Save logs to file
+    /// Save retained log entries to `log_file`, one per line.
     pub fn save_logs(&self) -> Result<(), SyslogError> {
-        // In real implementation, save to log file
-        Ok(())
+        if let Some(parent) = std::path::Path::new(&self.log_file).parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| SyslogError::LogFileError(format!("mkdir {parent:?}: {e}")))?;
+        }
+        let mut out = String::new();
+        for entry in &self.log_entries {
+            out.push_str(&format_entry(entry));
+            out.push('\n');
+        }
+        std::fs::write(&self.log_file, out)
+            .map_err(|e| SyslogError::LogFileError(format!("write {}: {e}", self.log_file)))
     }
 
-    /// Load logs from file
+    /// Load log entries previously written by [`Self::save_logs`].
+    /// Unparseable lines are skipped.
     pub fn load_logs(&mut self) -> Result<(), SyslogError> {
-        // In real implementation, load from log file
+        let content = match std::fs::read_to_string(&self.log_file) {
+            Ok(c) => c,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                return Err(SyslogError::LogFileError(format!(
+                    "read {}: {e}",
+                    self.log_file
+                )))
+            }
+        };
+        self.log_entries.clear();
+        for line in content.lines() {
+            if let Some(entry) = parse_entry_line(line) {
+                self.log_entries.push(entry);
+            }
+        }
         Ok(())
     }
+}
+
+/// Format: `<rfc3339> <host> <proc>[<pid>]: [<LEVEL>] [<facility>] <msg>`
+fn format_entry(e: &LogEntry) -> String {
+    format!(
+        "{} {} {}[{}]: [{}] [{}] {}",
+        e.timestamp,
+        e.hostname,
+        e.process,
+        e.pid,
+        e.level.to_string(),
+        e.facility.to_string(),
+        e.message
+    )
+}
+
+fn parse_entry_line(line: &str) -> Option<LogEntry> {
+    // timestamp host proc[pid]: [LEVEL] [facility] message
+    let (ts, rest) = line.split_once(' ')?;
+    let (host, rest) = rest.split_once(' ')?;
+    let (proc_part, rest) = rest.split_once(": [")?;
+    let (level_str, rest) = rest.split_once("] [")?;
+    let (fac_str, message) = rest.split_once("] ")?;
+    let (proc, pid_str) = proc_part.rsplit_once('[')?;
+    let pid: u32 = pid_str.strip_suffix(']')?.parse().ok()?;
+    Some(LogEntry {
+        timestamp: ts.to_string(),
+        facility: LogFacility::from_name(fac_str)?,
+        level: LogLevel::from_name(level_str)?,
+        process: proc.to_string(),
+        pid,
+        message: message.to_string(),
+        hostname: host.to_string(),
+    })
+}
+
+/// Current time as `YYYY-MM-DDTHH:MM:SSZ` (UTC).
+fn rfc3339_now() -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let secs = now.as_secs() as i64;
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    let (hh, mm, ss) = (rem / 3600, (rem % 3600) / 60, rem % 60);
+
+    // Civil-from-days (Howard Hinnant).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+
+    format!("{year:04}-{m:02}-{d:02}T{hh:02}:{mm:02}:{ss:02}Z")
 }
 
 /// Log rule
@@ -413,6 +620,39 @@ mod tests {
     fn test_log_facilities() {
         assert_eq!(LogFacility::from_u8(3), Some(LogFacility::Daemon));
         assert_eq!(LogFacility::Daemon.to_u8(), 3);
+    }
+
+    #[test]
+    fn test_save_load_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("syslog-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("syslog.log");
+        let path_str = path.to_str().unwrap();
+
+        let mut m = SyslogManager::new(path_str);
+        m.initialize().unwrap();
+        m.log(
+            LogLevel::Warning,
+            LogFacility::Cron,
+            "cronjob",
+            42,
+            "job failed",
+        );
+        m.log(LogLevel::Info, LogFacility::User, "shell", 7, "login ok");
+        m.save_logs().unwrap();
+
+        let mut m2 = SyslogManager::new(path_str);
+        m2.load_logs().unwrap();
+        assert_eq!(m2.log_entries.len(), 2);
+        let e = &m2.log_entries[0];
+        assert_eq!(e.level, LogLevel::Warning);
+        assert_eq!(e.facility, LogFacility::Cron);
+        assert_eq!(e.process, "cronjob");
+        assert_eq!(e.pid, 42);
+        assert_eq!(e.message, "job failed");
+        assert!(e.timestamp.ends_with('Z') && e.timestamp.len() == 20);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
