@@ -1,13 +1,13 @@
 [component]
 name = "SigmaOS-logging"
 tier = 2
-stability = "scaffold"
+stability = "beta"
 language = "rust"
 description = "SigmaOS structured logging and observability framework"
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["syslog-rfc3164", "dmesg-ring-buffer", "sigmaos-logging"]
 depends_on = ["SigmaOS-system"]
 
 [maturity]
@@ -15,8 +15,3 @@ status = "Implemented"
 test_evidence = "Compiles and passes AAA unit tests"
 next_milestone = "Hardware and runtime integration"
 
-[consolidation]
-status = "consolidated"
-into = "SigmaOS-journald"
-date = "2026-12-07"
-note = "Generated scaffold stub; working implementation already exists in SigmaOS-journald. Repo archived (reversible via unarchive)."
