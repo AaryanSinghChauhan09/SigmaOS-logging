@@ -1,6 +1,6 @@
 ---
 name: sigmaos-logging-maintenance
-description: Maintain SigmaOS-logging (system): SigmaOS structured logging and observability framework
+description: "Maintain SigmaOS-logging (system): SigmaOS structured logging and observability framework"
 ---
 
 # SigmaOS-logging Maintenance & Parity Skill
