@@ -4,7 +4,7 @@ SigmaOS structured logging and observability framework
 
 ## Component contract
 
-- **Provides:** syslog-rfc3164, dmesg-ring-buffer, sigmaos-logging
+- **Provides:** `syslog-rfc3164`, `dmesg-ring-buffer`, `sigmaos-logging`
 - **Depends on:** SigmaOS-system
 - **Maturity:** Implemented
 - **Language:** rust
