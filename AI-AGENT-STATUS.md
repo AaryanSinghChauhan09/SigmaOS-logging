@@ -7,12 +7,12 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 ## Current working status
 
 - **Component:** SigmaOS-logging
-- **Description:** SigmaOS structured logging and observability framework
+- **Description:** Structured logging and observability framework
 - **Implementation:** Rust — 6 source file(s), ~1446 LOC + 1 shell script(s), ~78 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** `tests/` present · **CI workflows:** 3
 - **Last commit:** docs(readme): replace placeholder See-Also tails with registry descriptions (2026-12-23)
-- **Working tree:** clean
+- **Working tree:** 6 uncommitted change(s)
 
 ## Connection status
 
